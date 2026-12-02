@@ -1,0 +1,172 @@
+diff --git a/verl/trainer/distillation/losses.py b/verl/trainer/distillation/losses.py
+index b939c585..5c863d19 100644
+--- a/verl/trainer/distillation/losses.py
++++ b/verl/trainer/distillation/losses.py
+@@ -114,6 +114,13 @@ def compute_distillation_loss_range(
+         distillation_losses_response = distillation_losses[response_mask.bool().to_padded_tensor(False)]
+     else:
+         distillation_losses_response = distillation_losses[response_mask.bool()]
++    if distillation_losses_response.numel() == 0:
++        # Native batch padding can produce an entirely masked microbatch.
++        # Identity elements preserve MIN/MAX across nonempty DP microbatches.
++        return {
++            "distillation/loss_min": Metric(AggregationType.MIN, float("inf")),
++            "distillation/loss_max": Metric(AggregationType.MAX, float("-inf")),
++        }
+     return {
+         "distillation/loss_min": Metric(AggregationType.MIN, distillation_losses_response.min()),
+         "distillation/loss_max": Metric(AggregationType.MAX, distillation_losses_response.max()),
+@@ -339,7 +346,9 @@ def compute_forward_kl_topk(
+         # Diagnostics for tracking teacher/student top-k overlap in OPD, following
+         # "Rethinking On-Policy Distillation of Large Language Models" (arXiv:2604.13016):
+         # overlap ratio and average teacher-token KL contribution on overlapped tokens.
+-        overlap_metrics["distillation/overlap_ratio"] = (valid_overlap_count.float().mean() / k).item()
++        overlap_metrics["distillation/overlap_ratio"] = (
++            (valid_overlap_count.float().mean() / k).item() if valid_overlap_count.numel() else 0.0
++        )
+         overlap_position_mask = response_mask_bool & (overlap_count > 0)
+         if overlap_position_mask.any():
+             overlap_metrics["distillation/overlap_token_advantage"] = (
+@@ -352,12 +361,12 @@ def compute_forward_kl_topk(
+     student_mass = student_mass[response_mask_bool]
+     teacher_mass = teacher_mass[response_mask_bool]
+     distillation_metrics = {
+-        "distillation/student_mass": student_mass.mean().item(),
+-        "distillation/student_mass_min": Metric(AggregationType.MIN, student_mass.min()),
+-        "distillation/student_mass_max": Metric(AggregationType.MAX, student_mass.max()),
+-        "distillation/teacher_mass": teacher_mass.mean().item(),
+-        "distillation/teacher_mass_min": Metric(AggregationType.MIN, teacher_mass.min()),
+-        "distillation/teacher_mass_max": Metric(AggregationType.MAX, teacher_mass.max()),
++        "distillation/student_mass": student_mass.mean().item() if student_mass.numel() else 0.0,
++        "distillation/student_mass_min": Metric(AggregationType.MIN, student_mass.min() if student_mass.numel() else float("inf")),
++        "distillation/student_mass_max": Metric(AggregationType.MAX, student_mass.max() if student_mass.numel() else float("-inf")),
++        "distillation/teacher_mass": teacher_mass.mean().item() if teacher_mass.numel() else 0.0,
++        "distillation/teacher_mass_min": Metric(AggregationType.MIN, teacher_mass.min() if teacher_mass.numel() else float("inf")),
++        "distillation/teacher_mass_max": Metric(AggregationType.MAX, teacher_mass.max() if teacher_mass.numel() else float("-inf")),
+         **overlap_metrics,
+     }
+ 
+diff --git a/verl/trainer/ppo/v1/agent_loop_tq.py b/verl/trainer/ppo/v1/agent_loop_tq.py
+index a88e89a4..90483e47 100644
+--- a/verl/trainer/ppo/v1/agent_loop_tq.py
++++ b/verl/trainer/ppo/v1/agent_loop_tq.py
+@@ -234,6 +234,7 @@ class AgentLoopManagerTQ(AgentLoopManager):
+     def __init__(self, *args, **kwargs):
+         self.agent_loop_workers_class = AgentLoopWorkerTQ
+         super().__init__(*args, **kwargs)
++        self._next_worker = 0
+ 
+     @classmethod
+     @auto_await
+@@ -251,10 +252,16 @@ class AgentLoopManagerTQ(AgentLoopManager):
+         Args:
+             prompts (TensorDict): Input batch from train or validation dataset.
+         """
+-        chunkes = prompts.chunk(len(self.agent_loop_workers))
++        num_workers = len(self.agent_loop_workers)
++        size, remainder = divmod(len(prompts), num_workers)
++        sizes = [size + (i < remainder) for i in range(min(len(prompts), num_workers))]
++        chunks = prompts.split(sizes)
++        start_worker = self._next_worker
++        # Rotate the extra prompts so repeated small refills use every worker.
++        self._next_worker = (start_worker + remainder) % num_workers
+         ray.get(
+             [
+-                worker.generate_sequences.remote(chunk)
+-                for worker, chunk in zip(self.agent_loop_workers, chunkes, strict=False)
++                self.agent_loop_workers[(start_worker + i) % num_workers].generate_sequences.remote(chunk)
++                for i, chunk in enumerate(chunks)
+             ]
+         )
+diff --git a/verl/workers/config/engine.py b/verl/workers/config/engine.py
+index ba826f52..8cf0af9f 100644
+--- a/verl/workers/config/engine.py
++++ b/verl/workers/config/engine.py
+@@ -269,7 +269,7 @@ class FSDPEngineConfig(EngineConfig):
+     """
+ 
+     # ulysses_sequence_parallel_size is mutable for backward compatibility
+-    _mutable_fields = EngineConfig._mutable_fields | {"ulysses_sequence_parallel_size"}
++    _mutable_fields = EngineConfig._mutable_fields | {"ulysses_sequence_parallel_size", "freeze_vision_tower"}
+ 
+     # fsdp specific flags
+     wrap_policy: dict[str, Any] = field(default_factory=dict)
+@@ -279,6 +279,8 @@ class FSDPEngineConfig(EngineConfig):
+     forward_prefetch: bool = False
+     model_dtype: str = "fp32"
+     use_orig_params: bool = False
++    # Freeze the entire visual module (including its merger/projector) when enabled.
++    freeze_vision_tower: bool = False
+     mixed_precision: Optional[dict[str, Any]] = None
+     ulysses_sequence_parallel_size: int = 1
+     entropy_from_logits_with_chunking: bool = False
+diff --git a/verl/workers/engine/fsdp/transformer_impl.py b/verl/workers/engine/fsdp/transformer_impl.py
+index fa5d3e89..97f5edbd 100644
+--- a/verl/workers/engine/fsdp/transformer_impl.py
++++ b/verl/workers/engine/fsdp/transformer_impl.py
+@@ -89,6 +89,15 @@ logger.setLevel(os.getenv("VERL_LOGGING_LEVEL", "WARN"))
+ device_name = get_device_name()
+ 
+ 
++def get_vl_model_vision_tower(vl_model_instance):
++    """Return the vision module of a VLM if present."""
++    if hasattr(vl_model_instance, "model") and hasattr(vl_model_instance.model, "visual"):
++        return vl_model_instance.model.visual
++    elif hasattr(vl_model_instance, "visual"):
++        return vl_model_instance.visual
++    return None
++
++
+ def _is_scalar_unit_temperature(temperature) -> bool:
+     """Return whether a host scalar temperature makes scaling a no-op."""
+ 
+@@ -448,7 +457,7 @@ class FSDPEngine(BaseEngine):
+                 sync_module_states=True,
+                 device_mesh=self.device_mesh,
+                 forward_prefetch=self.engine_config.forward_prefetch,
+-                use_orig_params=self.engine_config.use_orig_params,
++                use_orig_params=self.engine_config.use_orig_params or self.engine_config.freeze_vision_tower,
+                 cpu_offload=cpu_offload,
+             )
+         elif self.engine_config.strategy == "fsdp2":
+@@ -602,6 +611,19 @@ class FSDPEngine(BaseEngine):
+         if self._is_lora:
+             module = self._build_lora_module(module)
+ 
++        if self.engine_config.freeze_vision_tower:
++            vision_tower = get_vl_model_vision_tower(module)
++            if vision_tower is not None:
++                vision_tower.requires_grad_(False)
++                if self.rank == 0:
++                    print(
++                        "[actor model] Entire vision tower frozen (including merger): "
++                        f"{sum(p.numel() for p in vision_tower.parameters())} parameters; trainable=0",
++                        flush=True,
++                    )
++            elif self.rank == 0:
++                print("[actor model] No vision tower found.", flush=True)
++
+         # Apply QAT before FSDP wrapping (training only)
+         if self._qat_enabled and not self.engine_config.forward_only:
+             module = self._apply_qat(module)
+diff --git a/verl/workers/engine_workers.py b/verl/workers/engine_workers.py
+index 5a80004d..5d6eecbf 100644
+--- a/verl/workers/engine_workers.py
++++ b/verl/workers/engine_workers.py
+@@ -48,6 +48,7 @@ from verl.utils.torch_functional import allgather_dict_into_dict
+ from verl.workers.config import (
+     ActorConfig,
+     DistillationConfig,
++    FSDPEngineConfig,
+     HFModelConfig,
+     MtpConfig,
+     RolloutConfig,
+@@ -621,6 +622,8 @@ class ActorRolloutRefWorker(Worker, DistProfilerExtension):
+             assert self.config.actor.use_dynamic_bsz == self.config.rollout.log_prob_use_dynamic_bsz
+ 
+             # assign engine configs
++            if isinstance(actor_training_config.engine_config, FSDPEngineConfig):
++                actor_training_config.engine_config.freeze_vision_tower = actor_config.freeze_vision_tower
+             actor_training_config.engine_config.use_dynamic_bsz = self.config.actor.use_dynamic_bsz
+             actor_training_config.engine_config.infer_max_token_len_per_gpu = (
+                 self.config.rollout.log_prob_max_token_len_per_gpu

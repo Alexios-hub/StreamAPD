@@ -1,0 +1,34 @@
+StreamAPD
+
+The original code in this repository is distributed under Apache-2.0.
+
+Training extends verl (Apache-2.0), https://github.com/verl-project/verl.
+The compatibility patch in streamapd/training/patches/verl.patch modifies
+verl's FSDP vision freezing, rollout dispatch, and masked-loss statistics.
+Copyright notices remain in the upstream files when the patch is applied.
+
+Qwen3.5-9B model weights and model configuration are distributed by Alibaba
+Cloud under Apache-2.0. The model notice is preserved in licenses/Qwen3.5-9B.txt
+and in packaged checkpoints.
+
+The SPOT-Bench prompt and task-routing helpers are adapted from
+https://github.com/dibschat/SPOT-Bench (MIT, Dibyadip Chatterjee).
+See licenses/SPOT-Bench.txt.
+
+PhoStream scheduling, matching, and judge prompts are adapted from its
+MIT-licensed implementation. See licenses/PhoStream.txt.
+
+OmniMMI judge prompts and sampling conventions are adapted from
+https://github.com/OmniMMI/OmniMMI (MIT). See licenses/OmniMMI.txt.
+
+ViSpeak judge rubrics and OneStreamer timing conventions are adapted from
+https://github.com/HumanMLLM/ViSpeak-Bench and
+https://github.com/MCG-NJU/OneStreamer (Apache-2.0).
+See licenses/ViSpeak-Bench.txt and licenses/OneStreamer.txt.
+
+IPIBench controllers and scorers and the SPOT-Bench scorer are bundled in
+streamapd/vendor/ under their original Apache-2.0 and MIT licenses. See
+licenses/IPIBench.txt and licenses/SPOT-Bench.txt.
+
+Benchmark datasets and source videos are not included. Their original terms
+of access and redistribution apply independently of this code's license.

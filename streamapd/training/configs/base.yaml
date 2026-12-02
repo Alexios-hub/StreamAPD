@@ -1,0 +1,129 @@
+# Joint decision CE and response JSD on saved StreamAgent supervision.
+data:
+  train_batch_size: 60
+  gen_batch_size: 60
+  val_batch_size: 60
+  val_max_samples: 1
+  max_prompt_length: 196608
+  max_response_length: 513
+  dataloader_num_workers: 2
+  shuffle: true
+  seed: 0
+  custom_cls:
+    name: JointDataset
+  apply_chat_template_kwargs:
+    enable_thinking: false
+  validation_shuffle: false
+actor_rollout_ref:
+  model:
+    enable_gradient_checkpointing: true
+    use_remove_padding: true
+    override_config:
+      _attn_implementation: flash_attention_2
+  actor:
+    strategy: fsdp2
+    ppo_mini_batch_size: 60
+    ppo_micro_batch_size_per_gpu: 1
+    ppo_epochs: 1
+    freeze_vision_tower: true
+    loss_agg_mode: token-mean
+    use_kl_loss: false
+    entropy_coeff: 0
+    grad_clip: 1.0
+    optim:
+      lr: 1.0e-6
+      weight_decay: 0
+      lr_warmup_steps: 0
+      lr_warmup_steps_ratio: 0
+      lr_scheduler_type: cosine
+      min_lr_ratio: 0.1
+      num_cycles: 0.5
+      clip_grad: 1.0
+    fsdp_config:
+      model_dtype: fp32
+      param_offload: false
+      optimizer_offload: false
+      ulysses_sequence_parallel_size: 4
+    ulysses_sequence_parallel_size: 4
+    use_dynamic_bsz: true
+    ppo_max_token_len_per_gpu: 49152
+    checkpoint:
+      save_contents: [model, optimizer, extra, hf_model]
+      load_contents: [model, optimizer, extra]
+  rollout:
+    name: vllm
+    n: 1
+    tensor_model_parallel_size: 1
+    gpu_memory_utilization: 0.6
+    max_model_len: 197632
+    max_num_seqs: 64
+    max_num_batched_tokens: 16384
+    temperature: 1.0
+    top_p: 1.0
+    top_k: -1
+    calculate_log_probs: false
+    log_prob_micro_batch_size_per_gpu: 1
+    engine_kwargs:
+      vllm:
+        mm_processor_cache_gb: 0
+        limit_mm_per_prompt:
+          image: 128
+          video: 0
+    agent:
+      num_workers: 12
+      default_agent_loop: streamapd_joint
+      agent_loop_manager_class: streamapd.training.adapter.JointAgentLoopManager
+    val_kwargs:
+      n: 1
+      temperature: 0.0
+      top_p: 1.0
+      top_k: -1
+      do_sample: false
+distillation:
+  enabled: true
+  distillation_loss:
+    loss_mode: joint_jsd_topk
+    topk: 20
+    use_chunked_topk: true
+    use_task_rewards: false
+    use_policy_gradient: false
+    log_prob_min_clamp: null
+    loss_max_clamp: null
+  teacher_models:
+    teacher_model:
+      inference:
+        tensor_model_parallel_size: 1
+        gpu_memory_utilization: 0.75
+        max_num_batched_tokens: 8192
+        max_model_len: 197632
+        limit_images: 128
+        engine_kwargs:
+          vllm:
+            mm_processor_cache_gb: 0
+reward:
+  reward_manager:
+    name: naive
+algorithm:
+  adv_estimator: grpo
+  use_kl_in_reward: false
+transfer_queue:
+  enable: true
+trainer:
+  use_v1: true
+  v1:
+    trainer_mode: sync
+  total_epochs: 1
+  project_name: streamapd
+  logger: [console]
+  resume_mode: disable
+  val_before_train: false
+  test_freq: -1
+  save_freq: 50
+  max_actor_ckpt_to_keep: null
+  del_local_ckpt_after_load: false
+ray_kwargs:
+  ray_init:
+    runtime_env:
+      env_vars:
+        VERL_USE_EXTERNAL_MODULES: streamapd.training.trainer
+        TOKENIZERS_PARALLELISM: 'false'

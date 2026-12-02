@@ -1,0 +1,2 @@
+- name: streamapd_joint
+  _target_: streamapd.training.adapter.JointAgent
