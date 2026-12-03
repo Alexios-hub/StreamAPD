@@ -62,7 +62,7 @@ pip install -e ".[serve]"
 
 ### 2. Start the vLLM Server
 
-Download [**StreamAPD-9B**](https://huggingface.co/Alexislhb/StreamAPD-9B) (also available: [StreamAPD-VL-8B](https://huggingface.co/Alexislhb/StreamAPD-VL-8B), [StreamAPD-4B](https://huggingface.co/Alexislhb/StreamAPD-4B), or the full [Hugging Face Collection](https://huggingface.co/collections/Alexislhb/streamapd-6b10000c3fd2eff571290328)) to `checkpoints/StreamAPD-9B` and launch the server:
+Download [**StreamAPD-9B**](https://huggingface.co/Alexislhb/StreamAPD-9B) (also available: [StreamAPD-8B](https://huggingface.co/Alexislhb/StreamAPD-8B), [StreamAPD-4B](https://huggingface.co/Alexislhb/StreamAPD-4B), or the full [Hugging Face Collection](https://huggingface.co/collections/Alexislhb/streamapd-6b10000c3fd2eff571290328)) to `checkpoints/StreamAPD-9B` and launch the server:
 
 ```bash
 bash scripts/serve.sh checkpoints/StreamAPD-9B
