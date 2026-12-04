@@ -25,7 +25,7 @@
 
 <p align="center">
   <a href="https://alexios-hub.github.io/StreamAPD-Page/"><img src="https://img.shields.io/badge/Project-Page-0A66C2?style=flat-square&logo=googlechrome&logoColor=white" alt="Project Page"></a>
-  <a href=""><img src="https://img.shields.io/badge/Paper-arXiv-B31B1B?style=flat-square&logo=arxiv&logoColor=white" alt="Paper"></a>
+  <a href="https://github.com/Alexios-hub/StreamAPD/blob/main/pdf/StreamAPD.pdf"><img src="https://img.shields.io/badge/Paper-PDF-B31B1B?style=flat-square" alt="Paper"></a>
   <a href="https://huggingface.co/collections/Alexislhb/streamapd-6b10000c3fd2eff571290328"><img src="https://img.shields.io/badge/Model-Hugging_Face-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Model"></a>
 </p>
 
