@@ -25,7 +25,7 @@
 
 <p align="center">
   <a href="https://alexios-hub.github.io/StreamAPD-Page/"><img src="https://img.shields.io/badge/Project-Page-0A66C2?style=flat-square&logo=googlechrome&logoColor=white" alt="Project Page"></a>
-  <a href="https://github.com/Alexios-hub/StreamAPD/blob/main/pdf/StreamAPD.pdf"><img src="https://img.shields.io/badge/Paper-PDF-B31B1B?style=flat-square" alt="Paper"></a>
+  <a href="https://arxiv.org/abs/2612.11333"><img src="https://img.shields.io/badge/Paper-arXiv-B31B1B?style=flat-square&logo=arxiv" alt="Paper"></a>
   <a href="https://huggingface.co/collections/Alexislhb/streamapd-6b10000c3fd2eff571290328"><img src="https://img.shields.io/badge/Model-Hugging_Face-FFD21E?style=flat-square&logo=huggingface&logoColor=black" alt="Model"></a>
 </p>
 
@@ -33,6 +33,7 @@
 
 ## 🔥 News
 
+- **[2026/12]** Our [paper](https://arxiv.org/abs/2612.11333) is now available on arXiv.
 - **[2026/12]** Released StreamAPD training code and configs for Qwen3-VL-8B, Qwen3.5-9B, and Qwen3.5-4B.
 - **[2026/11]** Released StreamAPD & StreamAgent inference code and the evaluation suite covering 9 streaming video benchmarks reported in the paper.
 
@@ -140,9 +141,13 @@ streamapd-eval ovo \
 ## 📝 Citation
 
 ```bibtex
-@article{liu2026streamapd,
-  title   = {StreamAPD: Self-Improving Offline Video LLMs for Online Interaction via Agentic Policy Distillation},
-  author  = {Liu, Hongbo and Chen, Peixian and Zou, Kai and Zheng, Dian and Li, Xiaozhe and Hu, Zican and Zhang, Peiyuan and Zhang, Mengdan and Liu, Sihan and Liu, Wei and Gu, Weibo and Zhao, Shengjie},
-  year    = {2026}
+@misc{liu2026streamapdselfimprovingofflinevideo,
+  title={StreamAPD: Self-Improving Offline Video LLMs for Online Interaction via Agentic Policy Distillation},
+  author={Hongbo Liu and Peixian Chen and Kai Zou and Dian Zheng and Xiaozhe Li and Zican Hu and Peiyuan Zhang and Mengdan Zhang and Sihan Liu and Wei Liu and Weibo Gu and Shengjie Zhao},
+  year={2026},
+  eprint={2612.11333},
+  archivePrefix={arXiv},
+  primaryClass={cs.CV},
+  url={https://arxiv.org/abs/2612.11333},
 }
 ```
